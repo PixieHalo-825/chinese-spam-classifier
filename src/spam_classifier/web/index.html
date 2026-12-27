@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中文垃圾邮件智能分类系统</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --ham: #059669;
+      --ham-bg: #ecfdf5;
+      --ham-border: #a7f3d0;
+      --spam: #dc2626;
+      --spam-bg: #fef2f2;
+      --spam-border: #fecaca;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: linear-gradient(180deg, #eef2ff 0%, var(--bg) 220px);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+
+    /* 顶部状态栏 */
+    .header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .title-group h1 {
+      margin: 0 0 4px;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .title-group p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+    }
+
+    .status-pill.ok {
+      background: var(--ham-bg);
+      border-color: var(--ham-border);
+      color: var(--ham);
+    }
+
+    .status-pill.err {
+      background: var(--spam-bg);
+      border-color: var(--spam-border);
+      color: var(--spam);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      text-decoration: none;
+      transition: all 0.15s ease;
+    }
+
+    .link-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    /* 模型指标条 */
+    .model-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .metric-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    }
+
+    .metric-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .metric-value {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .metric-value.small {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    /* Tab 导航 */
+    .tabs {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 4px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: #475569;
+      padding: 8px 20px;
+      border-radius: 9px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--primary);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+
+    /* 主卡片 */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+
+    .card-title {
+      margin: 0 0 14px;
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 128px;
+      padding: 14px;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--text);
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .textarea-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .samples-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      align-items: center;
+    }
+
+    .samples-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .chip-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .chip-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .chip-btn.ham:hover {
+      border-color: var(--ham);
+      color: var(--ham);
+      background: var(--ham-bg);
+    }
+
+    .chip-btn.spam:hover {
+      border-color: var(--spam);
+      color: var(--spam);
+      background: var(--spam-bg);
+    }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .btn {
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 10px 20px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      border-color: #94a3b8;
+      background: var(--surface-soft);
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    .error-banner {
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--spam-bg);
+      border: 1px solid var(--spam-border);
+      color: var(--spam);
+      font-size: 13px;
+    }
+
+    /* 单条结果区 */
+    .result-box {
+      margin-top: 20px;
+      border-radius: 12px;
+      padding: 20px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+    }
+
+    .result-box.ham {
+      background: var(--ham-bg);
+      border-color: var(--ham-border);
+    }
+
+    .result-box.spam {
+      background: var(--spam-bg);
+      border-color: var(--spam-border);
+    }
+
+    .result-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .verdict-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .verdict-badge.ham {
+      background: var(--ham);
+    }
+
+    .verdict-badge.spam {
+      background: var(--spam);
+    }
+
+    .confidence-display {
+      text-align: right;
+    }
+
+    .confidence-display .label {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .confidence-display .value {
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .prob-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .prob-item {
+      display: grid;
+      grid-template-columns: 76px 1fr 64px;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    .prob-track {
+      height: 10px;
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .prob-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+
+    .prob-fill.ham {
+      background: var(--ham);
+    }
+
+    .prob-fill.spam {
+      background: var(--spam);
+    }
+
+    .prob-pct {
+      text-align: right;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 历史记录 */
+    .history-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .history-empty {
+      color: var(--text-muted);
+      font-size: 13px;
+      text-align: center;
+      padding: 16px 0;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      font-size: 13px;
+    }
+
+    .history-text {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .tag.ham {
+      background: var(--ham-bg);
+      color: var(--ham);
+      border: 1px solid var(--ham-border);
+    }
+
+    .tag.spam {
+      background: var(--spam-bg);
+      color: var(--spam);
+      border: 1px solid var(--spam-border);
+    }
+
+    .history-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+    }
+
+    /* 批量结果 */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      margin: 18px 0 14px;
+    }
+
+    .summary-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      background: var(--surface-soft);
+    }
+
+    .summary-card .num {
+      font-size: 24px;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+
+    .summary-card.ham .num {
+      color: var(--ham);
+    }
+
+    .summary-card.spam .num {
+      color: var(--spam);
+    }
+
+    .table-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .filter-group {
+      display: inline-flex;
+      gap: 6px;
+    }
+
+    .filter-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      padding: 5px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .filter-btn.active {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: var(--surface-soft);
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .col-idx {
+      width: 56px;
+      color: var(--text-muted);
+    }
+
+    .col-label {
+      width: 100px;
+    }
+
+    .col-conf {
+      width: 96px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .file-input-label {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .file-input-label input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+
+    @media (max-width: 640px) {
+      .header {
+        padding: 16px;
+      }
+      .card {
+        padding: 16px;
+      }
+      .confidence-display {
+        text-align: left;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 顶部状态栏 -->
+    <header class="header">
+      <div class="title-group">
+        <h1>中文垃圾邮件智能分类系统</h1>
+        <p>基于 HuggingFace Transformers (BERT) 的短信 / 邮件 / 短文本二分类推理平台</p>
+      </div>
+      <div class="header-actions">
+        <span id="statusPill" class="status-pill">
+          <span class="dot"></span>
+          <span id="statusText">正在检查模型状态…</span>
+        </span>
+        <a class="link-btn" href="/docs" target="_blank" rel="noopener noreferrer">API 文档 (/docs)</a>
+      </div>
+    </header>
+
+    <!-- 模型评估指标条 -->
+    <section class="model-bar" aria-label="模型信息">
+      <div class="metric-card">
+        <div class="metric-label">基座模型</div>
+        <div id="infoCheckpoint" class="metric-value small">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">准确率 (Accuracy)</div>
+        <div id="infoAcc" class="metric-value">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">精确率 (Precision)</div>
+        <div id="infoPrec" class="metric-value">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">召回率 (Recall)</div>
+        <div id="infoRec" class="metric-value">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">F1 分数</div>
+        <div id="infoF1" class="metric-value">—</div>
+      </div>
+    </section>
+
+    <!-- Tab 切换 -->
+    <div class="tabs" role="tablist">
+      <button id="tabSingle" class="tab-btn active" type="button" role="tab" aria-selected="true">单条检测</button>
+      <button id="tabBatch" class="tab-btn" type="button" role="tab" aria-selected="false">批量检测</button>
+    </div>
+
+    <!-- 单条检测面板 -->
+    <section id="panelSingle">
+      <div class="card">
+        <div class="card-title">
+          <span>输入待检测的短信 / 邮件 / 短文本</span>
+        </div>
+        <textarea id="singleInput" maxlength="2000" placeholder="请输入或粘贴要检测的中文文本，例如：恭喜您获得500万大奖，点击领取…（支持 Ctrl+Enter 快捷检测）"></textarea>
+        <div class="textarea-meta">
+          <span>快捷键：Ctrl + Enter 提交检测</span>
+          <span id="charCount">0 / 2000 字</span>
+        </div>
+
+        <div class="samples-row">
+          <span class="samples-label">示例填充：</span>
+          <button type="button" class="chip-btn ham" data-sample="今晚有空一起吃饭吗？我下班直接过去找你。">正常 · 朋友约饭</button>
+          <button type="button" class="chip-btn ham" data-sample="您的验证码是482910，5分钟内有效，请勿向他人泄露。">正常 · 验证码</button>
+          <button type="button" class="chip-btn spam" data-sample="恭喜您获得500万元特等奖，请立即点击链接填写银行卡号领取奖金。">垃圾 · 中奖诈骗</button>
+          <button type="button" class="chip-btn spam" data-sample="澳门首家线上赌场上线啦，真人荷官在线发牌，注册即送888元体验金。">垃圾 · 线上博彩</button>
+          <button type="button" class="chip-btn spam" data-sample="招收居家兼职刷单员，动动手指日赚500到2000元，工资日结秒到账。">垃圾 · 兼职刷单</button>
+        </div>
+
+        <div class="actions-row">
+          <button id="btnSinglePredict" class="btn btn-primary" type="button">开始检测</button>
+          <button id="btnSingleClear" class="btn btn-secondary" type="button">清空输入</button>
+        </div>
+
+        <div id="singleError" class="error-banner hidden"></div>
+
+        <div id="singleResult" class="result-box hidden">
+          <div class="result-head">
+            <span id="verdictBadge" class="verdict-badge">—</span>
+            <div class="confidence-display">
+              <div class="label">模型置信度</div>
+              <div id="confidenceVal" class="value">0.00%</div>
+            </div>
+          </div>
+          <div class="prob-list">
+            <div class="prob-item">
+              <span>正常文本</span>
+              <div class="prob-track"><div id="barHam" class="prob-fill ham" style="width: 0%"></div></div>
+              <span id="pctHam" class="prob-pct">0.00%</span>
+            </div>
+            <div class="prob-item">
+              <span>垃圾文本</span>
+              <div class="prob-track"><div id="barSpam" class="prob-fill spam" style="width: 0%"></div></div>
+              <span id="pctSpam" class="prob-pct">0.00%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 检测历史 -->
+      <div class="card">
+        <div class="card-title">
+          <span>本次检测历史</span>
+          <button id="btnClearHistory" class="btn btn-secondary btn-sm" type="button">清空历史</button>
+        </div>
+        <div id="historyList" class="history-list">
+          <div class="history-empty">暂无检测记录，输入文本点击「开始检测」后会自动保存至此。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 批量检测面板 -->
+    <section id="panelBatch" class="hidden">
+      <div class="card">
+        <div class="card-title">
+          <span>批量文本检测（每行一条，单次最多 128 条）</span>
+        </div>
+        <textarea id="batchInput" style="min-height: 180px;" placeholder="每行输入一条待分类文本，例如：&#10;明天上午九点的需求评审会改到下午两点。&#10;澳门首家线上赌场上线啦，注册送888元。"></textarea>
+        <div class="textarea-meta">
+          <span>支持导入 .txt（每行一条）或 .csv（自动识别 text 列或首列）</span>
+          <span id="batchLineCount">0 条有效文本</span>
+        </div>
+
+        <div class="actions-row">
+          <button id="btnBatchPredict" class="btn btn-primary" type="button">批量检测</button>
+          <button id="btnFillBatch" class="btn btn-secondary" type="button">填入示例批量文本</button>
+          <label class="btn btn-secondary file-input-label">
+            导入 TXT / CSV 文件
+            <input id="batchFileInput" type="file" accept=".txt,.csv,text/plain,text/csv" />
+          </label>
+          <button id="btnBatchClear" class="btn btn-secondary" type="button">清空</button>
+        </div>
+
+        <div id="batchError" class="error-banner hidden"></div>
+
+        <div id="batchResultsWrap" class="hidden">
+          <div class="summary-grid">
+            <div class="summary-card">
+              <div class="metric-label">总条数</div>
+              <div id="sumTotal" class="num">0</div>
+            </div>
+            <div class="summary-card ham">
+              <div class="metric-label">正常文本</div>
+              <div id="sumHam" class="num">0</div>
+            </div>
+            <div class="summary-card spam">
+              <div class="metric-label">垃圾文本</div>
+              <div id="sumSpam" class="num">0</div>
+            </div>
+            <div class="summary-card spam">
+              <div class="metric-label">垃圾占比</div>
+              <div id="sumRatio" class="num">0%</div>
+            </div>
+          </div>
+
+          <div class="table-toolbar">
+            <div class="filter-group" role="group" aria-label="筛选结果">
+              <button type="button" class="filter-btn active" data-filter="all">全部</button>
+              <button type="button" class="filter-btn" data-filter="spam">仅看垃圾</button>
+              <button type="button" class="filter-btn" data-filter="ham">仅看正常</button>
+            </div>
+            <button id="btnExportCsv" class="btn btn-secondary btn-sm" type="button">导出 CSV</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="col-idx">#</th>
+                  <th>文本内容</th>
+                  <th class="col-label">分类结果</th>
+                  <th class="col-conf">置信度</th>
+                </tr>
+              </thead>
+              <tbody id="batchTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer">
+      本地推理服务 · 数据不会上传至第三方服务器
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const BATCH_LIMIT = 128;
+      const historyItems = [];
+      let lastBatchResults = [];
+      let currentFilter = "all";
+
+      const $ = (id) => document.getElementById(id);
+
+      const fmtPct = (v) => (typeof v === "number" ? (v * 100).toFixed(2) + "%" : "—");
+      const escHtml = (str) =>
+        String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+
+      function showError(el, msg) {
+        if (!msg) {
+          el.textContent = "";
+          el.classList.add("hidden");
+        } else {
+          el.textContent = msg;
+          el.classList.remove("hidden");
+        }
+      }
+
+      function formatErrorResponse(data, status) {
+        if (data && typeof data.detail === "string") return data.detail;
+        if (data && Array.isArray(data.detail) && data.detail.length > 0) {
+          return data.detail.map((d) => d.msg || JSON.stringify(d)).join("；");
+        }
+        return "请求失败（HTTP " + status + "）";
+      }
+
+      // ===== 初始化：获取模型信息 =====
+      async function loadModelInfo() {
+        const pill = $("statusPill");
+        const statusText = $("statusText");
+        try {
+          const resp = await fetch("/model-info");
+          const data = await resp.json();
+          if (data.model_loaded) {
+            pill.className = "status-pill ok";
+            statusText.textContent = "模型已就绪";
+          } else {
+            pill.className = "status-pill err";
+            statusText.textContent = "模型未加载";
+          }
+          $("infoCheckpoint").textContent = data.checkpoint || "本地微调模型";
+          const m = data.metrics || {};
+          $("infoAcc").textContent = m.eval_accuracy !== undefined ? fmtPct(m.eval_accuracy) : "—";
+          $("infoPrec").textContent = m.eval_precision !== undefined ? fmtPct(m.eval_precision) : "—";
+          $("infoRec").textContent = m.eval_recall !== undefined ? fmtPct(m.eval_recall) : "—";
+          $("infoF1").textContent = m.eval_f1 !== undefined ? fmtPct(m.eval_f1) : "—";
+        } catch (err) {
+          pill.className = "status-pill err";
+          statusText.textContent = "服务连接失败";
+        }
+      }
+
+      // ===== Tab 切换 =====
+      function switchTab(mode) {
+        const isSingle = mode === "single";
+        $("tabSingle").classList.toggle("active", isSingle);
+        $("tabSingle").setAttribute("aria-selected", String(isSingle));
+        $("tabBatch").classList.toggle("active", !isSingle);
+        $("tabBatch").setAttribute("aria-selected", String(!isSingle));
+        $("panelSingle").classList.toggle("hidden", !isSingle);
+        $("panelBatch").classList.toggle("hidden", isSingle);
+      }
+
+      $("tabSingle").addEventListener("click", () => switchTab("single"));
+      $("tabBatch").addEventListener("click", () => switchTab("batch"));
+
+      // ===== 单条检测 =====
+      const singleInput = $("singleInput");
+      const updateCharCount = () => {
+        $("charCount").textContent = singleInput.value.length + " / 2000 字";
+      };
+      singleInput.addEventListener("input", updateCharCount);
+
+      document.querySelectorAll("[data-sample]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          singleInput.value = btn.getAttribute("data-sample") || "";
+          updateCharCount();
+          singleInput.focus();
+        });
+      });
+
+      function renderSingleResult(result) {
+        const box = $("singleResult");
+        const badge = $("verdictBadge");
+        const isSpam = Boolean(result.is_spam);
+
+        box.className = "result-box " + (isSpam ? "spam" : "ham");
+        badge.className = "verdict-badge " + (isSpam ? "spam" : "ham");
+        badge.textContent = isSpam ? "垃圾文本" : "正常文本";
+        $("confidenceVal").textContent = fmtPct(result.confidence);
+
+        const probs = result.probabilities || {};
+        const pHam = typeof probs["正常"] === "number" ? probs["正常"] : (isSpam ? 1 - result.confidence : result.confidence);
+        const pSpam = typeof probs["垃圾"] === "number" ? probs["垃圾"] : (isSpam ? result.confidence : 1 - result.confidence);
+
+        $("barHam").style.width = (pHam * 100).toFixed(2) + "%";
+        $("barSpam").style.width = (pSpam * 100).toFixed(2) + "%";
+        $("pctHam").textContent = fmtPct(pHam);
+        $("pctSpam").textContent = fmtPct(pSpam);
+      }
+
+      function renderHistory() {
+        const list = $("historyList");
+        if (historyItems.length === 0) {
+          list.innerHTML = '<div class="history-empty">暂无检测记录，输入文本点击「开始检测」后会自动保存至此。</div>';
+          return;
+        }
+        list.innerHTML = historyItems
+          .map((item) => {
+            const cls = item.is_spam ? "spam" : "ham";
+            const labelText = item.is_spam ? "垃圾文本" : "正常文本";
+            return (
+              '<div class="history-item">' +
+              '<span class="history-text" title="' + escHtml(item.text) + '">' + escHtml(item.text) + "</span>" +
+              '<span class="history-meta">' +
+              '<span class="tag ' + cls + '">' + labelText + "</span>" +
+              "<span>" + fmtPct(item.confidence) + "</span>" +
+              "<span>" + escHtml(item.time) + "</span>" +
+              "</span>" +
+              "</div>"
+            );
+          })
+          .join("");
+      }
+
+      async function predictSingle() {
+        const text = singleInput.value.trim();
+        const errEl = $("singleError");
+        showError(errEl, "");
+        if (!text) {
+          showError(errEl, "请输入待检测的文本内容后再提交。");
+          return;
+        }
+        const btn = $("btnSinglePredict");
+        btn.disabled = true;
+        btn.textContent = "检测中…";
+        try {
+          const resp = await fetch("/predict", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text }),
+          });
+          const data = await resp.json();
+          if (!resp.ok) {
+            showError(errEl, formatErrorResponse(data, resp.status));
+            return;
+          }
+          renderSingleResult(data);
+          const now = new Date();
+          const hhmmss = now.toTimeString().slice(0, 8);
+          historyItems.unshift({
+            text: data.text,
+            is_spam: data.is_spam,
+            confidence: data.confidence,
+            time: hhmmss,
+          });
+          if (historyItems.length > 20) historyItems.pop();
+          renderHistory();
+        } catch (err) {
+          showError(errEl, "无法连接推理服务，请确认服务仍在运行。");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "开始检测";
+        }
+      }
+
+      $("btnSinglePredict").addEventListener("click", predictSingle);
+      singleInput.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          predictSingle();
+        }
+      });
+
+      $("btnSingleClear").addEventListener("click", () => {
+        singleInput.value = "";
+        updateCharCount();
+        showError($("singleError"), "");
+        $("singleResult").classList.add("hidden");
+      });
+
+      $("btnClearHistory").addEventListener("click", () => {
+        historyItems.length = 0;
+        renderHistory();
+      });
+
+      // ===== 批量检测 =====
+      const batchInput = $("batchInput");
+      const getBatchLines = () =>
+        batchInput.value
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+      const updateBatchCount = () => {
+        const count = getBatchLines().length;
+        $("batchLineCount").textContent = count + " 条有效文本" + (count > BATCH_LIMIT ? "（超过上限 128 条）" : "");
+      };
+      batchInput.addEventListener("input", updateBatchCount);
+
+      $("btnFillBatch").addEventListener("click", () => {
+        batchInput.value = [
+          "今晚有空一起吃饭吗？我下班直接过去找你。",
+          "恭喜您获得500万元特等奖，请立即点击链接领取奖金。",
+          "【顺丰速运】您的包裹已派送至丰巢快递柜，取件码639281。",
+          "澳门首家线上赌场上线啦，注册即送888元体验金。",
+          "明天上午九点的需求评审会改到下午两点，地点不变。",
+          "招收居家兼职刷单员，日赚500到2000元，工资日结。",
+          "您的验证码是482910，5分钟内有效，请勿泄露。",
+          "无需抵押无需征信，凭身份证秒批20万额度，点击提现。",
+        ].join("\n");
+        updateBatchCount();
+      });
+
+      $("btnBatchClear").addEventListener("click", () => {
+        batchInput.value = "";
+        updateBatchCount();
+        showError($("batchError"), "");
+        $("batchResultsWrap").classList.add("hidden");
+        lastBatchResults = [];
+      });
+
+      function parseCsvLine(line) {
+        const cols = [];
+        let cur = "";
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') {
+              cur += '"';
+              i++;
+            } else {
+              inQuotes = !inQuotes;
+            }
+          } else if (ch === "," && !inQuotes) {
+            cols.push(cur);
+            cur = "";
+          } else {
+            cur += ch;
+          }
+        }
+        cols.push(cur);
+        return cols;
+      }
+
+      $("batchFileInput").addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const raw = String(reader.result || "").replace(/^\uFEFF/, "");
+          const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+          let extracted = [];
+          if (file.name.toLowerCase().endsWith(".csv") && lines.length > 0) {
+            const header = parseCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
+            const textIdx = header.indexOf("text");
+            const hasHeader = textIdx !== -1 || header.includes("label");
+            const colIdx = textIdx !== -1 ? textIdx : 0;
+            const start = hasHeader ? 1 : 0;
+            for (let i = start; i < lines.length; i++) {
+              const cols = parseCsvLine(lines[i]);
+              const val = (cols[colIdx] || "").trim();
+              if (val) extracted.push(val);
+            }
+          } else {
+            extracted = lines.map((l) => l.trim()).filter(Boolean);
+          }
+          batchInput.value = extracted.join("\n");
+          updateBatchCount();
+          e.target.value = "";
+        };
+        reader.readAsText(file, "utf-8");
+      });
+
+      function renderBatchTable() {
+        const tbody = $("batchTableBody");
+        const filtered = lastBatchResults.filter((item) => {
+          if (currentFilter === "spam") return item.is_spam;
+          if (currentFilter === "ham") return !item.is_spam;
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#64748b;padding:20px;">当前筛选条件下暂无数据</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = filtered
+          .map((item) => {
+            const cls = item.is_spam ? "spam" : "ham";
+            const labelText = item.is_spam ? "垃圾文本" : "正常文本";
+            return (
+              "<tr>" +
+              '<td class="col-idx">' + item.index + "</td>" +
+              "<td>" + escHtml(item.text) + "</td>" +
+              '<td class="col-label"><span class="tag ' + cls + '">' + labelText + "</span></td>" +
+              '<td class="col-conf">' + fmtPct(item.confidence) + "</td>" +
+              "</tr>"
+            );
+          })
+          .join("");
+      }
+
+      document.querySelectorAll("[data-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentFilter = btn.getAttribute("data-filter") || "all";
+          document.querySelectorAll("[data-filter]").forEach((b) => {
+            b.classList.toggle("active", b === btn);
+          });
+          renderBatchTable();
+        });
+      });
+
+      async function predictBatch() {
+        const errEl = $("batchError");
+        showError(errEl, "");
+        const lines = getBatchLines();
+        if (lines.length === 0) {
+          showError(errEl, "请至少输入或导入 1 条文本。");
+          return;
+        }
+        if (lines.length > BATCH_LIMIT) {
+          showError(errEl, "单次批量检测最多支持 " + BATCH_LIMIT + " 条，当前为 " + lines.length + " 条，请分批提交。");
+          return;
+        }
+
+        const btn = $("btnBatchPredict");
+        btn.disabled = true;
+        btn.textContent = "检测中…";
+        try {
+          const resp = await fetch("/predict/batch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ texts: lines }),
+          });
+          const data = await resp.json();
+          if (!resp.ok) {
+            showError(errEl, formatErrorResponse(data, resp.status));
+            return;
+          }
+          const results = (data.results || []).map((item, idx) => ({
+            index: idx + 1,
+            text: item.text,
+            label: item.label,
+            label_id: item.label_id,
+            is_spam: item.is_spam,
+            confidence: item.confidence,
+            probabilities: item.probabilities || {},
+          }));
+          lastBatchResults = results;
+
+          const total = results.length;
+          const spamCount = results.filter((r) => r.is_spam).length;
+          const hamCount = total - spamCount;
+          $("sumTotal").textContent = String(total);
+          $("sumHam").textContent = String(hamCount);
+          $("sumSpam").textContent = String(spamCount);
+          $("sumRatio").textContent = total ? ((spamCount / total) * 100).toFixed(1) + "%" : "0%";
+
+          $("batchResultsWrap").classList.remove("hidden");
+          renderBatchTable();
+        } catch (err) {
+          showError(errEl, "无法连接推理服务，请确认服务仍在运行。");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "批量检测";
+        }
+      }
+
+      $("btnBatchPredict").addEventListener("click", predictBatch);
+
+      $("btnExportCsv").addEventListener("click", () => {
+        if (lastBatchResults.length === 0) return;
+        const csvEsc = (val) => '"' + String(val).replace(/"/g, '""') + '"';
+        const header = ["序号", "文本", "分类结果", "标签ID", "置信度", "正常概率", "垃圾概率"];
+        const rows = lastBatchResults.map((r) => [
+          r.index,
+          r.text,
+          r.label,
+          r.label_id,
+          r.confidence.toFixed(6),
+          (r.probabilities["正常"] ?? "").toString(),
+          (r.probabilities["垃圾"] ?? "").toString(),
+        ]);
+        const csv = "\uFEFF" + [header, ...rows].map((row) => row.map(csvEsc).join(",")).join("\r\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "spam_detection_results.csv";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      });
+
+      // 启动加载
+      loadModelInfo();
+      updateCharCount();
+      updateBatchCount();
+    })();
+  </script>
+</body>
+</html>
